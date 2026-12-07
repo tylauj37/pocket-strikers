@@ -52,6 +52,9 @@ export function createMatch(random) {
     crowd: 0,
     particles: [],
     charge: 0,
+    /** The teammate a tap-pass from the controlled player would go to
+     * right now, or null: the pass preview the renderer highlights. */
+    passPreview: null,
     message: '',
     messageTimer: 0,
   };
@@ -343,6 +346,7 @@ export function stepMatch(match, frame, dt) {
     ball.vx = 0;
     ball.vy = 0;
     ball.vz = 0;
+    ball.trail = [];
   } else {
     const result = stepBall(ball, dt);
     if (result === 'goal-home') onGoal(match, 'home');
@@ -350,6 +354,12 @@ export function stepMatch(match, frame, dt) {
     else if (result === 'out') onOutOfPlay(match);
     else tryPickup(match, dt);
   }
+
+  // The tap-pass preview: the teammate the controlled player's next
+  // tap-pass would go to. Recomputed every step, so it follows the play.
+  const controlled = controlledPlayer(match);
+  match.passPreview =
+    ball.owner === controlled ? bestPassTarget(allPlayers(match), controlled, ball) : null;
 }
 
 export function resultText(match) {

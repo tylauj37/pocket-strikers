@@ -71,7 +71,8 @@ export function createRenderer(canvas) {
 
   function drawCrowd(match) {
     for (const dot of crowd) {
-      const bounce = match.crowd > 0 ? Math.abs(Math.sin(match.time * 9 + dot.phase)) * 10 * match.crowd : 0;
+      // On a goal the crowd is on its feet: a wave rolls around the stands.
+      const bounce = match.crowd > 0 ? Math.abs(Math.sin(match.time * 9 + dot.phase + dot.x * 0.008)) * 12 * match.crowd : 0;
       ctx.fillStyle = dot.color;
       ctx.beginPath();
       ctx.arc(dot.x, dot.y - bounce, 3.4, 0, Math.PI * 2);
@@ -80,13 +81,13 @@ export function createRenderer(canvas) {
   }
 
   function drawPitch() {
-    // The grass: mowing stripes.
+    // The grass: strong mowing stripes.
     ctx.fillStyle = '#2e8b3a';
     ctx.fillRect(PITCH.left, PITCH.top, PITCH.right - PITCH.left, PITCH.bottom - PITCH.top);
-    for (let i = 0; i < 8; i += 1) {
+    for (let i = 0; i < 10; i += 1) {
       if (i % 2 === 0) continue;
-      ctx.fillStyle = '#2a7f35';
-      ctx.fillRect(PITCH.left + i * ((PITCH.right - PITCH.left) / 8), PITCH.top, (PITCH.right - PITCH.left) / 8, PITCH.bottom - PITCH.top);
+      ctx.fillStyle = '#247a2f';
+      ctx.fillRect(PITCH.left + i * ((PITCH.right - PITCH.left) / 10), PITCH.top, (PITCH.right - PITCH.left) / 10, PITCH.bottom - PITCH.top);
     }
     ctx.strokeStyle = 'rgba(255,255,255,0.9)';
     ctx.lineWidth = 3;
@@ -213,6 +214,25 @@ export function createRenderer(canvas) {
         ctx.fillText('SHOT', player.x, y + 28);
       }
     }
+    // The tap-pass preview: a pulsing gold ring and a PASS tag on the
+    // teammate the controlled player's next tap-pass would go to.
+    if (match.passPreview === player) {
+      const pulse = 1 + Math.sin(match.time * 6) * 0.12;
+      ctx.strokeStyle = '#ffd23f';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, (PLAYER_RADIUS + 11) * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ffd23f';
+      ctx.beginPath();
+      ctx.moveTo(player.x, player.y - PLAYER_RADIUS - 22);
+      ctx.lineTo(player.x - 6, player.y - PLAYER_RADIUS - 30);
+      ctx.lineTo(player.x + 6, player.y - PLAYER_RADIUS - 30);
+      ctx.closePath();
+      ctx.fill();
+      ctx.font = font(11, 'bold');
+      ctx.fillText('PASS', player.x, player.y - PLAYER_RADIUS - 34);
+    }
     // A pass target the ball is travelling to gets a faint ring.
     if (match.ball.passTarget === player) {
       ctx.strokeStyle = 'rgba(255,255,255,0.85)';
@@ -227,6 +247,19 @@ export function createRenderer(canvas) {
 
   function drawBall(match) {
     const ball = match.ball;
+    // Motion trail: the ball's recent path, fading back from it, so a fast
+    // ball reads at speed.
+    const trail = ball.trail ?? [];
+    for (let i = 0; i < trail.length; i += 1) {
+      const point = trail[i];
+      const f = (i + 1) / trail.length;
+      ctx.globalAlpha = f * 0.4;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(point.x, point.y - point.z * 0.55, 2 + f * 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
     // Shadow stays on the grass; the ball rises above it.
     const lift = ball.z * 0.55;
     ctx.fillStyle = 'rgba(0,0,0,0.3)';

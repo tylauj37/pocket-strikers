@@ -53,16 +53,13 @@ function forceGoal(match) {
 
 function stagePlay(match) {
   startMatch(match);
-  // Skip the kickoff countdown and let the teams spread out, then play
-  // until a pass is travelling.
+  // Skip the kickoff countdown and let the teams spread out, then play on
+  // until the controlled player has the ball with a pass on: the frame
+  // then shows the ball at their feet and the pass preview ring.
   simulate(match, 1, (m) => m.phase === 'play');
-  simulate(match, 12, null);
-  const found = simulate(match, 45, (m) => {
-    const ball = m.ball;
-    return ball.owner === null && ball.passTarget !== null && Math.hypot(ball.vx, ball.vy) > 240;
-  });
-  if (found) simulate(match, 0.5, null);
-  else simulate(match, 8, null);
+  simulate(match, 8, null);
+  const found = simulate(match, 45, (m) => m.ball.owner !== null && m.ball.owner.id === m.controlledId && m.passPreview !== null);
+  if (!found) simulate(match, 8, null);
 }
 
 function stageGoal(match) {

@@ -27,6 +27,9 @@ export function createBall() {
     loserTimer: 0,
     /** Seconds since the ball was last kicked (receive shield timing). */
     sinceKick: 99,
+    /** Recent loose-ball positions, newest last: the motion trail the
+     * renderer draws so the ball reads at speed. Purely visual. */
+    trail: [],
   };
 }
 
@@ -40,6 +43,7 @@ export function resetBall(ball, x, y) {
   ball.owner = null;
   ball.passTarget = null;
   ball.sinceKick = 99;
+  ball.trail = [];
 }
 
 /** Kick the ball toward a point. `power` 0..1 sets speed; `loft` 0..1 lifts it. */
@@ -58,6 +62,8 @@ export function kickBall(ball, fromX, fromY, toX, toY, power, loft, kicker) {
   ball.lastLoser = kicker;
   ball.loserTimer = 0.5;
   ball.sinceKick = 0;
+  // A fresh kick starts a fresh trail.
+  ball.trail = [{ x: fromX, y: fromY, z: 0 }];
 }
 
 /** Advance the ball one fixed step. Returns 'goal-home' | 'goal-away' | 'out' | null. */
@@ -83,6 +89,12 @@ export function stepBall(ball, dt) {
       ball.vx = 0;
       ball.vy = 0;
     }
+  }
+
+  // A fast loose ball leaves a short trail behind it.
+  if (Math.hypot(ball.vx, ball.vy) > 200) {
+    ball.trail.push({ x: ball.x, y: ball.y, z: ball.z });
+    if (ball.trail.length > 10) ball.trail.shift();
   }
 
   // Across a goal line, inside the mouth and under the bar: a goal.
