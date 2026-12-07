@@ -75,6 +75,8 @@ export function soundReceive() {
 /** The crowd swells when the ball crosses the line. */
 export function soundCheer() {
   noiseBurst(1.4, 0.3, 1400);
+  // A deeper swell under the cheer, like a stand getting to its feet.
+  noiseBurst(1.8, 0.22, 700);
   tone(523, 0.5, 'triangle', 0.1, 784);
   tone(659, 0.5, 'triangle', 0.08, 988);
 }
@@ -88,6 +90,11 @@ export function soundWhistle() {
 /** One short blast: kickoff. */
 export function soundWhistleShort() {
   tone(2350, 0.18, 'square', 0.1);
+}
+
+/** One short beep: a kickoff countdown tick. */
+export function soundCount() {
+  tone(880, 0.09, 'triangle', 0.14);
 }
 
 /** A soft click for menus. */

@@ -134,7 +134,9 @@ export function runSelftest() {
     steps(match, 30);
     if (match.phase !== 'goal') return false;
     // Step until play resumes and check the kickoff taker has the ball.
-    for (let i = 0; i < 60 * 5; i += 1) {
+    // A goal celebration (2.6 s) plus a 3-second kickoff countdown is
+    // 5.6 s, so allow 8.
+    for (let i = 0; i < 60 * 8; i += 1) {
       stepMatch(match, idleFrame(), STEP);
       if (match.phase === 'play') {
         return match.ball.owner !== null && match.ball.owner.team === 'home';

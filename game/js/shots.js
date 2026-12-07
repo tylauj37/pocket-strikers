@@ -12,8 +12,10 @@ import { decideFrame } from './players.js';
 const SAMPLE = STEP;
 
 /** The autopilot's frame input for the human's player this step: the game's
- * own AI brain, expressed through the human's controls. */
-function autopilotFrame(match) {
+ * own AI brain, expressed through the human's controls. The demo mode in
+ * main.js steers the human's player with this too, so a watched match is
+ * played the way the game's own AI plays. */
+export function autopilotFrame(match) {
   const player = controlledPlayer(match);
   const decision = decideFrame(player, match.ball, [...match.teams.home, ...match.teams.away], match.random);
   const frame = {
@@ -51,15 +53,43 @@ function forceGoal(match) {
   simulate(match, 1, (m) => m.phase === 'goal');
 }
 
-function stagePlay(match) {
+function stagePlay(match, seed) {
   startMatch(match);
-  // Skip the kickoff countdown and let the teams spread out, then play on
-  // until the controlled player has the ball with a pass on: the frame
-  // then shows the ball at their feet and the pass preview ring.
-  simulate(match, 1, (m) => m.phase === 'play');
-  simulate(match, 8, null);
-  const found = simulate(match, 45, (m) => m.ball.owner !== null && m.ball.owner.id === m.controlledId && m.passPreview !== null);
-  if (!found) simulate(match, 8, null);
+  // Skip the kickoff countdown, then play on until a charged home shot is
+  // in flight: the ball rising toward the Gulls' goal, at least 150 px off
+  // the line so it is still travelling when the frame is taken, with its
+  // trail behind it. Home shots are rare early in some seeds, so the hunt
+  // runs to full time rather than a fixed minute.
+  simulate(match, 4, (m) => m.phase === 'play');
+  let shot = false;
+  for (let i = 0; i < 60 * 240 && match.phase !== 'end'; i += 1) {
+    stepMatch(match, autopilotFrame(match), SAMPLE);
+    const ball = match.ball;
+    if (
+      ball.owner === null &&
+      ball.z > 10 &&
+      ball.vx > 200 &&
+      ball.x < PITCH.right - 150 &&
+      ball.lastTouch !== null &&
+      ball.lastTouch.team === 'home'
+    ) {
+      shot = true;
+      break;
+    }
+  }
+  if (shot) {
+    simulate(match, 0.1, null);
+    return match;
+  }
+  // No charged home shot all match: stage a fresh match the old way, the
+  // controlled player holding the ball with a pass on.
+  const retry = createMatch(createRandom(seed + 7919));
+  startMatch(retry);
+  simulate(retry, 4, (m) => m.phase === 'play');
+  simulate(retry, 8, null);
+  const found = simulate(retry, 45, (m) => m.ball.owner !== null && m.ball.owner.id === m.controlledId && m.passPreview !== null);
+  if (!found) simulate(retry, 8, null);
+  return retry;
 }
 
 function stageGoal(match) {
@@ -83,7 +113,7 @@ function stageGoal(match) {
   if (fallback !== null) return fallback;
   // Nobody scored in twelve tries: finish one by the book instead.
   startMatch(match);
-  simulate(match, 1, (m) => m.phase === 'play');
+  simulate(match, 4, (m) => m.phase === 'play');
   forceGoal(match);
   simulate(match, 1.2, null);
   return match;
@@ -101,10 +131,7 @@ function stageEnd(match) {
  */
 export function stageShot(shot, seed) {
   const match = createMatch(createRandom(seed));
-  if (shot === 'play') {
-    stagePlay(match);
-    return match;
-  }
+  if (shot === 'play') return stagePlay(match, seed);
   if (shot === 'goal') return stageGoal(match);
   if (shot === 'end') return stageEnd(match);
   return match; // start: the title screen, untouched.

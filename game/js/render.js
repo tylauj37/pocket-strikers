@@ -29,7 +29,8 @@ const CROWD_SEED = 20261207;
 
 /** Buttons the renderer draws, in canvas pixels, for click handling. */
 export const BUTTONS = {
-  kickoff: { x: 490, y: 560, w: 300, h: 64 },
+  kickoff: { x: 490, y: 540, w: 300, h: 64 },
+  watch: { x: 490, y: 624, w: 300, h: 64 },
   replay: { x: 490, y: 580, w: 300, h: 64 },
 };
 
@@ -376,12 +377,15 @@ export function createRenderer(canvas) {
       'Outfielders make runs and press; keepers dive at shots. Score more than the Gulls.',
     ];
     lines.forEach((line, i) => ctx.fillText(line, VIEW.width / 2, 300 + i * 34));
-    const button = BUTTONS.kickoff;
-    const hovered = hover.x >= button.x && hover.x <= button.x + button.w && hover.y >= button.y && hover.y <= button.y + button.h;
-    drawButton(button, 'KICK OFF', hovered);
+    const kickoffButton = BUTTONS.kickoff;
+    const kickoffHovered = hover.x >= kickoffButton.x && hover.x <= kickoffButton.x + kickoffButton.w && hover.y >= kickoffButton.y && hover.y <= kickoffButton.y + kickoffButton.h;
+    drawButton(kickoffButton, 'KICK OFF', kickoffHovered);
+    const watchButton = BUTTONS.watch;
+    const watchHovered = hover.x >= watchButton.x && hover.x <= watchButton.x + watchButton.w && hover.y >= watchButton.y && hover.y <= watchButton.y + watchButton.h;
+    drawButton(watchButton, 'WATCH A MATCH', watchHovered);
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
     ctx.font = font(15);
-    ctx.fillText('or press Enter', VIEW.width / 2, button.y + button.h + 28);
+    ctx.fillText('or press Enter', VIEW.width / 2, watchButton.y + watchButton.h + 28);
   }
 
   function drawGoalBanner(match) {
@@ -407,11 +411,16 @@ export function createRenderer(canvas) {
   function drawKickoff(match) {
     ctx.fillStyle = 'rgba(8,14,20,0.45)';
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = font(44, 'bold');
+    // The countdown: 3, 2, 1, one second each, then the whistle.
+    const count = Math.max(1, Math.ceil(match.kickoffTimer));
+    ctx.fillStyle = '#ffd23f';
+    ctx.font = font(110, 'bold');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(match.time < 1 ? 'KICK OFF!' : 'Ready…', VIEW.width / 2, 330);
+    ctx.fillText(String(count), VIEW.width / 2, 320);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = font(22);
+    ctx.fillText('Get ready…', VIEW.width / 2, 430);
   }
 
   function drawPaused() {
@@ -424,6 +433,24 @@ export function createRenderer(canvas) {
     ctx.fillText('PAUSED', VIEW.width / 2, 360);
     ctx.font = font(19);
     ctx.fillText('Press P or Esc to carry on', VIEW.width / 2, 410);
+  }
+
+  /** The player with the most goals — the last scorer breaks a tie — or,
+   * in a goalless match, the keepers. A shirt number is the player's place
+   * in their team's line-up: 1 the keeper, 2–3 the defenders, 4–5 the
+   * forwards. */
+  function manOfTheMatch(match) {
+    const entries = Object.values(match.scorers ?? {});
+    if (entries.length === 0) return 'Man of the Match: both keepers — a goalless shutout';
+    let best = entries[0];
+    for (const entry of entries) {
+      if (entry.goals > best.goals || (entry.goals === best.goals && entry.player.id === match.lastScorerId)) {
+        best = entry;
+      }
+    }
+    const number = match.teams[best.player.team].indexOf(best.player) + 1;
+    const name = TEAMS[best.player.team].name;
+    return `Man of the Match: ${name} No. ${number} — ${best.goals} goal${best.goals === 1 ? '' : 's'}`;
   }
 
   function drawEnd(match, hover) {
@@ -441,12 +468,19 @@ export function createRenderer(canvas) {
     ctx.fillText(resultText(match), VIEW.width / 2, 300);
     ctx.fillStyle = '#ffffff';
     ctx.font = font(19);
+    const poss = match.stats.possession ?? { home: 0, away: 0 };
+    const possTotal = poss.home + poss.away;
+    const homePoss = possTotal > 0 ? Math.round((poss.home / possTotal) * 100) : 50;
     const lines = [
       `Shots — Foxes ${match.stats.homeShots}, Gulls ${match.stats.awayShots}`,
-      `Passes completed — Foxes ${match.stats.homePasses}`,
+      `Passes — Foxes ${match.stats.homePasses}, Gulls ${match.stats.awayPasses}`,
       `Tackles won — ${match.stats.tackles}`,
+      `Possession — Foxes ${homePoss}%, Gulls ${100 - homePoss}%`,
     ];
     lines.forEach((line, i) => ctx.fillText(line, VIEW.width / 2, 360 + i * 32));
+    ctx.fillStyle = '#ffd23f';
+    ctx.font = font(22, 'bold');
+    ctx.fillText(manOfTheMatch(match), VIEW.width / 2, 504);
     const button = BUTTONS.replay;
     const hovered = hover.x >= button.x && hover.x <= button.x + button.w && hover.y >= button.y && hover.y <= button.y + button.h;
     drawButton(button, 'PLAY AGAIN', hovered);

@@ -19,7 +19,7 @@ import {
   resetPositions,
   stepPlayers,
 } from './players.js';
-import { soundCheer, soundKick, soundReceive, soundWhistle, soundWhistleShort } from './audio.js';
+import { soundCheer, soundCount, soundKick, soundReceive, soundWhistle, soundWhistleShort } from './audio.js';
 
 export const PHASE_TITLE = 'title';
 export const PHASE_KICKOFF = 'kickoff';
@@ -28,7 +28,7 @@ export const PHASE_GOAL = 'goal';
 export const PHASE_PAUSED = 'paused';
 export const PHASE_END = 'end';
 
-const KICKOFF_SECONDS = 0.9;
+const KICKOFF_SECONDS = 3.0;
 const GOAL_SECONDS = 2.6;
 
 export function createMatch(random) {
@@ -43,7 +43,22 @@ export function createMatch(random) {
     clock: MATCH_SECONDS,
     time: 0,
     score: { home: 0, away: 0 },
-    stats: { homeShots: 0, awayShots: 0, homePasses: 0, awayPasses: 0, tackles: 0 },
+    stats: {
+      homeShots: 0,
+      awayShots: 0,
+      homePasses: 0,
+      awayPasses: 0,
+      tackles: 0,
+      possession: { home: 0, away: 0 },
+    },
+    /** Goals by player id: { [id]: { player, goals } } — the end screen's
+     * Man of the Match. Stats only; never a rule. */
+    scorers: {},
+    lastScorerId: null,
+    /** The passTarget the last step saw: a new one means a pass was kicked. */
+    _passTarget: null,
+    /** The countdown number showing during the kickoff phase. */
+    countdown: 3,
     controlledId: null,
     controlTimer: 0,
     kickoffTimer: 0,
@@ -65,7 +80,18 @@ export function createMatch(random) {
 
 export function startMatch(match) {
   match.score = { home: 0, away: 0 };
-  match.stats = { homeShots: 0, awayShots: 0, homePasses: 0, awayPasses: 0, tackles: 0 };
+  match.stats = {
+    homeShots: 0,
+    awayShots: 0,
+    homePasses: 0,
+    awayPasses: 0,
+    tackles: 0,
+    possession: { home: 0, away: 0 },
+  };
+  match.scorers = {};
+  match.lastScorerId = null;
+  match._passTarget = null;
+  match.countdown = 3;
   match.clock = MATCH_SECONDS;
   match.time = 0;
   match.crowd = 0;
@@ -75,7 +101,7 @@ export function startMatch(match) {
   match.controlledId = pickControlled(match).id;
   match.phase = PHASE_KICKOFF;
   match.kickoffTimer = KICKOFF_SECONDS;
-  soundWhistleShort();
+  soundCount();
 }
 
 export function allPlayers(match) {
@@ -140,6 +166,15 @@ function updateParticles(match, dt) {
 function onGoal(match, scoringTeam) {
   match.score[scoringTeam] += 1;
   match.goalScorer = scoringTeam;
+  // The scorer is whoever touched the ball last — the shooter, or, on a
+  // deflection, the defender it went in off. Stats only; never a rule.
+  const scorer = match.ball.lastTouch;
+  if (scorer) {
+    const entry = match.scorers[scorer.id] ?? { player: scorer, goals: 0 };
+    entry.goals += 1;
+    match.scorers[scorer.id] = entry;
+    match.lastScorerId = scorer.id;
+  }
   match.phase = PHASE_GOAL;
   match.goalTimer = GOAL_SECONDS;
   match.crowd = 1;
@@ -223,7 +258,8 @@ function passControlled(match, target) {
   const leadY = mate.y + mate.vy * 0.28;
   kickBall(ball, player.x, player.y, leadX, leadY, 0.35, 0, player);
   ball.passTarget = mate;
-  match.stats.homePasses += 1;
+  // No stat here: the pass watcher at the end of stepMatch counts every
+  // pass, either team, the once its passTarget appears.
   soundKick(false);
   player.cooldown = 0.6;
 }
@@ -290,6 +326,12 @@ export function stepMatch(match, frame, dt) {
 
   if (match.phase === PHASE_KICKOFF) {
     match.kickoffTimer -= dt;
+    // A beep on every count as the numbers tick down: 3, 2, 1.
+    const count = Math.max(1, Math.ceil(match.kickoffTimer));
+    if (count < match.countdown) {
+      match.countdown = count;
+      soundCount();
+    }
     if (match.kickoffTimer <= 0) {
       match.phase = PHASE_PLAY;
       soundWhistleShort();
@@ -306,6 +348,8 @@ export function stepMatch(match, frame, dt) {
       match.controlledId = pickControlled(match).id;
       match.phase = PHASE_KICKOFF;
       match.kickoffTimer = KICKOFF_SECONDS;
+      match.countdown = 3;
+      soundCount();
     }
     return;
   }
@@ -318,6 +362,11 @@ export function stepMatch(match, frame, dt) {
     soundWhistle();
     return;
   }
+
+  // Possession, in seconds: whoever has the ball, or touched it last while
+  // it is loose. Stats only; never a rule.
+  const possTeam = match.ball.owner?.team ?? match.ball.lastTouch?.team;
+  if (possTeam) match.stats.possession[possTeam] += dt;
 
   switchControlIfNeeded(match, dt);
   stepControlled(match, frame, dt);
@@ -360,6 +409,15 @@ export function stepMatch(match, frame, dt) {
   const controlled = controlledPlayer(match);
   match.passPreview =
     ball.owner === controlled ? bestPassTarget(allPlayers(match), controlled, ball) : null;
+
+  // Passes, either team: a passTarget that was not there last step means
+  // someone just kicked a pass. The passer is whoever touched it last.
+  const passTarget = match.ball.passTarget;
+  if (passTarget && passTarget !== match._passTarget) {
+    const passer = match.ball.lastTouch;
+    if (passer) match.stats[`${passer.team}Passes`] += 1;
+  }
+  match._passTarget = passTarget;
 }
 
 export function resultText(match) {
